@@ -4,7 +4,7 @@ Finetune small language models to use Claude Code's XML-based tool calling forma
 
 ## What This Does
 
-Trains models like Qwen2.5-1.5B and Llama-3.2-1B to output tool calls in Claude Code's XML format:
+Trains models like LiquidAI/LFM2.5-1.2B-Instruct to output tool calls in Claude Code's XML format:
 
 ```xml
 <function_calls>
@@ -21,9 +21,7 @@ The complete pipeline:
 4. **Convert** to GGUF format (merge LoRA + quantize on Modal)
 5. **Deploy** with llama.cpp or Ollama for local inference
 
-## Quick Start
-
-### Prerequisites
+## Prerequisites
 
 ```bash
 # Install Modal
@@ -32,6 +30,13 @@ pip install modal
 # Authenticate with Modal
 modal setup
 ```
+
+Optional - Set up HuggingFace token for private datasets:
+```bash
+modal secret create huggingface-secret HF_TOKEN=your_token_here
+```
+
+## Quick Start
 
 ### Run the Complete Pipeline
 
@@ -108,7 +113,7 @@ Customize the automated pipeline:
 
 ```bash
 modal run main.py \
-  --model-name "unsloth/Qwen2.5-1.5B-Instruct-bnb-4bit" \
+  --model-name "LiquidAI/LFM2.5-1.2B-Instruct" \
   --dataset-name "glaiveai/glaive-function-calling-v2" \
   --num-train-epochs 5 \
   --lora-r 16 \
@@ -116,6 +121,16 @@ modal run main.py \
   --quantization Q4_K_M \
   --skip-test
 ```
+
+**Default model:**
+- `LiquidAI/LFM2.5-1.2B-Instruct` (default)
+
+**Key parameters:**
+- `--num-train-epochs`: Number of training epochs (default: 3)
+- `--lora-r`: LoRA rank (default: 16)
+- `--max-samples`: Limit dataset size for quick testing
+- `--skip-test`: Skip post-training validation
+- `--quantization`: GGUF quantization level (Q4_K_M, Q5_K_M, Q8_0)
 
 ### Run Components Separately
 
@@ -130,17 +145,6 @@ modal run merge_and_convert_modal.py \
     --experiment-name YOUR_EXPERIMENT_NAME \
     --quantization Q8_0
 ```
-
-**Available models:**
-- `unsloth/Qwen2.5-1.5B-Instruct-bnb-4bit` (default, excellent for function calling)
-- `unsloth/Llama-3.2-1B-Instruct-bnb-4bit` (smaller, very stable)
-- `unsloth/mistral-7b-instruct-v0.3-bnb-4bit` (larger, highest quality)
-
-**Key parameters:**
-- `--num-train-epochs`: Number of training epochs (default: 3)
-- `--lora-r`: LoRA rank (default: 16)
-- `--max-samples`: Limit dataset size for quick testing
-- `--skip-test`: Skip post-training validation
 
 ### Quantization Levels
 
@@ -161,6 +165,27 @@ modal run merge_and_convert_modal.py \
     --quantization Q8_0
 ```
 
+### Use Different Datasets
+
+Try different HuggingFace datasets:
+
+```bash
+# NousResearch dataset (multi-turn conversations)
+modal run finetuning.py \
+  --dataset-name "NousResearch/hermes-function-calling-v1" \
+  --max-samples 5000
+
+# Salesforce dataset (high quality)
+modal run finetuning.py \
+  --dataset-name "Salesforce/xlam-function-calling-60k" \
+  --max-samples 10000
+```
+
+**Recommended datasets:**
+- `glaiveai/glaive-function-calling-v2` (52k+ samples, default)
+- `NousResearch/hermes-function-calling-v1` (multi-turn)
+- `Salesforce/xlam-function-calling-60k` (high quality)
+
 ## Project Structure
 
 ```
@@ -173,11 +198,45 @@ liteLLM/
 ├── model_loader.py            # Model/tokenizer loading with LoRA
 ├── model_trainer.py           # Training loop and checkpoints
 ├── model_tester.py            # Inference testing and validation
-├── download_model.sh          # Download models from Modal volume
-└── README_FINETUNING.md       # Detailed architecture docs
+└── download_model.sh          # Download models from Modal volume
 ```
 
 **Primary entry point:** `main.py` - runs the complete pipeline automatically
+
+### Architecture Components
+
+**1. DatasetProcessor** (`dataset_processor.py`)
+- Loading datasets from HuggingFace
+- Normalizing different dataset formats (glaiveai, hermes, etc.)
+- Applying chat templates
+- Caching to Modal volumes
+
+**2. ModelLoader** (`model_loader.py`)
+- Loading base models with Unsloth
+- Configuring LoRA adapters
+- Loading trained models for inference
+
+**3. ModelTrainer** (`model_trainer.py`)
+- Creating training arguments
+- Managing checkpoints and resumption
+- Running the SFTTrainer
+- Saving final models
+
+**4. ModelTester** (`model_tester.py`)
+- Running inference on test prompts
+- Validating Claude Code XML format
+- Generating pass/fail reports
+
+**5. Main Orchestrator** (`finetuning.py`)
+- Modal configuration and volumes
+- Multi-GPU detection and DDP setup
+- Launches torchrun for distributed training
+- Main pipeline: Dataset → Model → Train → Test
+
+**6. Distributed Training** (`train_distributed.py`)
+- Launched by torchrun with N processes (one per GPU)
+- Automatic DDP initialization
+- Coordinates data parallelism across all GPUs
 
 ## Features
 
@@ -191,12 +250,37 @@ liteLLM/
 - **Mac Compatible**: All GPU operations run on Modal (works on Apple Silicon)
 - **Modular Design**: Clean separation of concerns for easy customization
 
-## Architecture
+## Model Management
 
-See [README_FINETUNING.md](README_FINETUNING.md) for detailed architecture documentation including:
-- Component breakdown (DatasetProcessor, ModelLoader, ModelTrainer, etc.)
-- Multi-GPU DDP setup
-- How to extend the code with new datasets or configurations
+### View Running Jobs
+```bash
+modal app logs claude-tool-call-finetune
+```
+
+### List Trained Models
+```bash
+modal volume ls claude-checkpoints experiments/
+```
+
+### Download Trained Model
+```bash
+modal volume get claude-checkpoints \
+  experiments/claude-LFM2.5-1.2B-Instruct-r16-20260115-123456/final_model \
+  ./my_model
+```
+
+### Delete Old Checkpoints
+```bash
+modal volume rm claude-checkpoints experiments/old_experiment_name
+```
+
+## GPU Configuration
+
+Edit `GPU_TYPE` in `finetuning.py` (line 72):
+- `"L40S"` - Good for small models, cost-effective (default)
+- `"A100"` - Best for larger models, high performance
+- `"H100"` - Maximum performance for large models
+- `"A10G"` - Budget option for smaller models
 
 ## Cost Estimates
 
@@ -207,23 +291,120 @@ See [README_FINETUNING.md](README_FINETUNING.md) for detailed architecture docum
 
 ## Troubleshooting
 
-**Training fails with OOM:**
-- Reduce `--lora-r` (try 8 instead of 16)
-- Use smaller model (Llama-3.2-1B instead of Mistral-7B)
+### Training fails with OOM
+Reduce batch size and sequence length:
+```bash
+modal run finetuning.py \
+  --batch-size 1 \
+  --max-seq-length 1024 \
+  --gradient-accumulation-steps 8
+```
 
-**Model outputs invalid XML:**
-- Train for more epochs (`--num-train-epochs 5`)
-- Use larger LoRA rank (`--lora-r 32`)
+Or reduce LoRA rank:
+```bash
+modal run finetuning.py --lora-r 8
+```
+
+### Model outputs invalid XML
+- Train for more epochs: `--num-train-epochs 5`
+- Use larger LoRA rank: `--lora-r 32`
 - Check test results in training output
 
-**Download fails:**
+### Download fails
 - Verify experiment name: `modal volume ls claude-checkpoints experiments/`
 - Check Modal authentication: `modal token set`
 
-**GGUF conversion fails:**
+### GGUF conversion fails
 - Ensure experiment name is correct
 - Try different quantization level
 - Check Modal volume has enough space
+
+### Slow Training
+Use smaller dataset:
+```bash
+modal run finetuning.py \
+  --max-samples 1000 \
+  --model-name "LiquidAI/LFM2.5-1.2B-Instruct"
+```
+
+### Dataset Loading Errors
+Clear cached dataset:
+```bash
+modal volume rm claude-dataset-cache datasets/glaiveai--glaive-function-calling-v2
+```
+
+## Example Workflows
+
+### Quick Test Run
+```bash
+modal run finetuning.py \
+  --max-samples 500 \
+  --batch-size 2 \
+  --experiment-name "test-run"
+```
+
+### Full Production Run
+```bash
+modal run finetuning.py \
+  --model-name "LiquidAI/LFM2.5-1.2B-Instruct" \
+  --dataset-name "Salesforce/xlam-function-calling-60k" \
+  --max-samples 20000 \
+  --batch-size 2 \
+  --gradient-accumulation-steps 1 \
+  --lora-r 32 \
+  --lora-alpha 32 \
+  --num-train-epochs 3 \
+  --experiment-name "production-v1" \
+  --enable-wandb
+```
+
+### Multiple Experiments in Parallel
+```bash
+# Terminal 1
+modal run finetuning.py --experiment-name "exp-low-lr" --learning-rate 1e-4
+
+# Terminal 2
+modal run finetuning.py --experiment-name "exp-high-lr" --learning-rate 5e-4
+```
+
+## Monitoring with Weights & Biases
+
+1. Set up W&B secret:
+```bash
+modal secret create wandb-secret WANDB_API_KEY=your_key_here
+```
+
+2. Run with W&B:
+```bash
+modal run finetuning.py --enable-wandb
+```
+
+## Extending the Code
+
+### Add New Dataset Format
+Edit `dataset_processor.py` → `_normalize_item()` method
+
+### Change LoRA Configuration
+Edit `model_loader.py` → `LORA_TARGET_MODULES` or `setup_for_training()`
+
+### Add Custom Tests
+Edit `model_tester.py` → `_get_default_test_cases()` method
+
+### Modify Training Behavior
+Edit `model_trainer.py` → `_create_training_arguments()` method
+
+## Support
+
+For issues, check:
+1. Modal logs: `modal app logs claude-tool-call-finetune`
+2. Volume contents: `modal volume ls claude-checkpoints`
+3. Modal dashboard: https://modal.com/apps
+
+## References
+
+- [Modal Documentation](https://modal.com/docs)
+- [Unsloth GitHub](https://github.com/unslothai/unsloth)
+- [HuggingFace Datasets](https://huggingface.co/datasets)
 
 ## License
 

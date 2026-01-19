@@ -3,13 +3,13 @@ LLM Finetuning Script for Claude Code Tool Call Format Conversion using Modal GP
 This script finetunes a model using Unsloth on Modal to convert various tool call formats
 to the Claude Code XML-based tool call template.
 
-Default model: Qwen2.5-1.5B-Instruct (excellent function calling support, stable with Unsloth)
+Default model: LiquidAI/LFM2.5-1.2B-Instruct
 
 Usage:
     modal run finetuning.py                                   # Train on full dataset (52k+ samples)
     modal run finetuning.py --num-train-epochs 5              # Train for 5 epochs
     modal run finetuning.py --max-samples 1000                # Quick test with 1k samples
-    modal run finetuning.py --model-name "unsloth/Llama-3.2-1B-Instruct-bnb-4bit"
+    modal run finetuning.py --model-name "LiquidAI/LFM2.5-1.2B-Instruct"
 """
 
 import pathlib
@@ -317,13 +317,11 @@ def main(
         modal run finetuning.py                                        # Train on full dataset
         modal run finetuning.py --num-train-epochs 5                   # Train for 5 epochs
         modal run finetuning.py --max-samples 1000                     # Quick test with 1k samples
-        modal run finetuning.py --model-name "unsloth/Llama-3.2-1B-Instruct-bnb-4bit"
+        modal run finetuning.py --model-name "LiquidAI/LFM2.5-1.2B-Instruct"
         modal run finetuning.py --skip-test                            # Skip inference testing after training
 
-    Recommended models (all Unsloth-optimized, 4bit quantized):
-        - unsloth/Qwen2.5-1.5B-Instruct-bnb-4bit (default, excellent for function calling)
-        - unsloth/Llama-3.2-1B-Instruct-bnb-4bit (smaller, very stable)
-        - unsloth/mistral-7b-instruct-v0.3-bnb-4bit (larger, high quality)
+    Default model:
+        - LiquidAI/LFM2.5-1.2B-Instruct (default)
 
     Recommended datasets:
         - glaiveai/glaive-function-calling-v2 (52k+ samples, default)

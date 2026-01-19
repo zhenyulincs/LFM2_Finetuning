@@ -15,7 +15,7 @@ Usage:
 
     # Custom configuration
     modal run main.py \
-        --model-name "unsloth/Llama-3.2-1B-Instruct-bnb-4bit" \
+        --model-name "LiquidAI/LFM2.5-1.2B-Instruct" \
         --num-train-epochs 5 \
         --quantization Q4_K_M
 
@@ -36,7 +36,7 @@ from merge_and_convert_modal import merge_lora_adapters, convert_to_gguf, get_ba
 @app.local_entrypoint()
 def main(
     # Model configuration
-    model_name: str = "unsloth/Qwen2.5-1.5B-Instruct-bnb-4bit",
+    model_name: str = "LiquidAI/LFM2.5-1.2B-Instruct",
     dataset_name: str = "glaiveai/glaive-function-calling-v2",
     max_seq_length: int = 2048,
     load_in_4bit: bool = False,
