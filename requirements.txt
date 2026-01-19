@@ -1,0 +1,40 @@
+# Dependencies for LLM Finetuning with Unsloth on Modal
+# Install with: pip install -r requirements.txt
+
+# ============================================================================
+# LOCAL DEPENDENCIES (for running Modal CLI)
+# ============================================================================
+
+# Modal - For running on cloud GPUs
+modal>=0.64.0
+
+# ============================================================================
+# CLOUD DEPENDENCIES (installed in Modal container automatically)
+# ============================================================================
+# The following packages are installed in the Modal container image
+# defined in finetuning.py and don't need to be installed locally:
+#
+# - accelerate==1.9.0
+# - datasets==3.6.0
+# - hf-transfer==0.1.9
+# - huggingface_hub==0.34.2
+# - peft==0.16.0
+# - transformers==4.54.0
+# - trl==0.19.1
+# - unsloth[cu128-torch270] @ git+https://github.com/unslothai/unsloth.git
+# - wandb==0.21.0
+# - lxml>=5.1.0
+# - numpy>=1.24.0
+# - torch (via unsloth)
+#
+# These are automatically installed in the remote GPU container.
+
+# ============================================================================
+# OPTIONAL: For local development/testing
+# ============================================================================
+# Uncomment these if you want to test locally (requires GPU):
+# torch>=2.1.0
+# transformers>=4.54.0
+# datasets>=3.6.0
+# numpy>=1.24.0
+# lxml>=5.1.0
